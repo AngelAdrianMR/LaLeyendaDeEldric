@@ -12,6 +12,7 @@ public class PlayerMovement : MonoBehaviour
     // Referencia a los atributos del jugador
     private PlayerAtribute playerStats;
     private InventoryManager inventoryManager;  // Referencia al InventoryManager
+    private MobileInputController mobileInput;
 
     // Variables para movimiento
     private Vector2 movement;
@@ -34,6 +35,12 @@ public class PlayerMovement : MonoBehaviour
 
     public ItemPickup nearbyItem; // Objeto cercano para recoger
 
+    private bool attackPressed;
+    private bool minePressed;
+    private bool chopPressed;
+    private bool interactPressed;
+    private bool hability01Pressed;
+
 
     void Start()
     {
@@ -53,21 +60,30 @@ public class PlayerMovement : MonoBehaviour
             Debug.LogError("No se encontró InventoryManager en el GameManager.");
         }
 
+        mobileInput = FindFirstObjectByType<MobileInputController>();
     }
 
     void Update()
     {
+        ReadActionInputs();
+
         // Obtener las entradas de movimiento
         float horizontal = Input.GetAxisRaw("Horizontal");  // A/D o flechas
         float vertical = Input.GetAxisRaw("Vertical");      // W/S o flechas
+        Vector2 inputMovement = new Vector2(horizontal, vertical);
+
+        if (mobileInput != null && mobileInput.HasMovementInput)
+        {
+            inputMovement = mobileInput.Movement;
+        }
 
         // Movimiento
-        movement = new Vector2(horizontal, vertical).normalized;
+        movement = inputMovement.normalized;
 
         isWalking = movement.magnitude > 0; // Si hay movimiento, es true
 
         // Comprobar si se está corriendo
-        isRunning = Input.GetKey(KeyCode.LeftShift);
+        isRunning = Input.GetKey(KeyCode.LeftShift) || (mobileInput != null && mobileInput.IsRunning);
 
         // Si el jugador se mueve, actualizar la última dirección de movimiento
         if (isWalking)
@@ -80,7 +96,7 @@ public class PlayerMovement : MonoBehaviour
         MovePlayer();
 
         // Intentar recoger objeto si se presiona "E"
-        if (Input.GetKeyDown(KeyCode.E) && nearbyItem != null)
+        if (interactPressed && nearbyItem != null)
         {
             PickUpItem();
         }
@@ -140,7 +156,7 @@ public class PlayerMovement : MonoBehaviour
         if (actionTimer >= actionDuration)
         {
             // Activar animación de ataque con la tecla "Space"
-            if (Input.GetKeyDown(KeyCode.Space) && !isAttacking)
+            if (attackPressed && !isAttacking)
             {
                 isAttacking = true;
                 animator.SetBool("IsAttacking", true);
@@ -150,7 +166,7 @@ public class PlayerMovement : MonoBehaviour
             }
 
             // Picar con la tecla "G"
-            if (Input.GetKeyDown(KeyCode.G) && !isMining && playerStats.currentStamina >= 3)
+            if (minePressed && !isMining && playerStats.currentStamina >= 3)
             {
                 if (inventoryManager.HasEquipped(ItemType.Pickaxe))
                 {
@@ -168,7 +184,7 @@ public class PlayerMovement : MonoBehaviour
             }
 
             // Talar con la tecla "F"
-            if (Input.GetKeyDown(KeyCode.F) && !isChopping && playerStats.currentStamina >= 3)
+            if (chopPressed && !isChopping && playerStats.currentStamina >= 3)
             {
                 if (inventoryManager.HasEquipped(ItemType.Axe))
                 {   
@@ -186,7 +202,7 @@ public class PlayerMovement : MonoBehaviour
             }
 
             // Recoger objetos con la tecla "E"
-            if (Input.GetKeyDown(KeyCode.E) && !isPicking)
+            if (interactPressed && !isPicking)
             {
                 isPicking = true;
                 //animator.SetBool("IsPicking", true);
@@ -196,7 +212,7 @@ public class PlayerMovement : MonoBehaviour
             }
 
             // Habilidad clavar espada en el suelo
-            if(Input.GetKeyDown(KeyCode.Alpha1) && !isAttacking && playerStats.currentStamina >= 10)
+            if (hability01Pressed && !isAttacking && playerStats.currentStamina >= 10)
             {
                 hability01 = true;
                 animator.SetBool("IsHability01", true);
@@ -249,6 +265,26 @@ public class PlayerMovement : MonoBehaviour
 
 
         }
+    }
+
+    void ReadActionInputs()
+    {
+        attackPressed = GetActionPressed(KeyCode.Space, mobileInput?.ConsumeAttack);
+        minePressed = GetActionPressed(KeyCode.G, mobileInput?.ConsumeMine);
+        chopPressed = GetActionPressed(KeyCode.F, mobileInput?.ConsumeChop);
+        interactPressed = GetActionPressed(KeyCode.E, mobileInput?.ConsumeInteract);
+        hability01Pressed = GetActionPressed(KeyCode.Alpha1, mobileInput?.ConsumeHability01);
+    }
+
+    bool GetActionPressed(KeyCode key, System.Func<bool> mobileAction)
+    {
+        bool pressed = Input.GetKeyDown(key);
+        if (mobileInput != null && mobileAction != null)
+        {
+            pressed |= mobileAction();
+        }
+
+        return pressed;
     }
 
     // Recoger el objeto
